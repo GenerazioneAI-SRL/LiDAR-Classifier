@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="it">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LiDAR Viewer — Classificazione Territorio</title>
+    <meta name="description"
+        content="Visualizzatore 3D di nuvole di punti LiDAR con classificazione automatica del territorio">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+
+<body>
+    <!-- Loading overlay -->
+    <div id="loading-overlay" class="loading-overlay hidden">
+        <div class="loading-content">
+            <div class="spinner"></div>
+            <p id="loading-text">Caricamento nuvola di punti...</p>
+            <div class="progress-bar">
+                <div class="progress-fill" id="progress-fill"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Header -->
+    <header class="header">
+        <div class="header-left">
+            <div class="logo">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="3" />
+                    <path
+                        d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83" />
+                </svg>
+            </div>
+            <h1>LiDAR <span class="accent">Viewer</span></h1>
+        </div>
+        <div class="header-right">
+            <div id="stats" class="stats hidden">
+                <span id="stat-points" class="stat-item">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                        <circle cx="12" cy="12" r="4" />
+                    </svg>
+                    <span id="stat-points-val">0</span> punti
+                </span>
+                <span id="stat-method" class="stat-item badge">—</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main layout -->
+    <div class="main-layout">
+        <!-- Sidebar -->
+        <aside class="sidebar" id="sidebar">
+            <!-- File selector -->
+            <section class="panel">
+                <h3 class="panel-title">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z" />
+                    </svg>
+                    File LiDAR
+                </h3>
+                <div id="file-list" class="file-list">
+                    <div class="placeholder">Caricamento file...</div>
+                </div>
+
+                <!-- Upload -->
+                <div class="upload-zone" id="upload-zone">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
+                        <polyline points="17 8 12 3 7 8" />
+                        <line x1="12" y1="3" x2="12" y2="15" />
+                    </svg>
+                    <span>Trascina o clicca per caricare</span>
+                    <input type="file" id="file-input" accept=".laz,.las" hidden>
+                </div>
+            </section>
+
+            <!-- Categories / Legend -->
+            <section class="panel">
+                <h3 class="panel-title">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <rect x="3" y="3" width="7" height="7" />
+                        <rect x="14" y="3" width="7" height="7" />
+                        <rect x="14" y="14" width="7" height="7" />
+                        <rect x="3" y="14" width="7" height="7" />
+                    </svg>
+                    Categorie
+                </h3>
+                <div id="category-list" class="category-list">
+                    <div class="category-item" data-category="suolo">
+                        <label class="category-toggle">
+                            <input type="checkbox" checked data-cat="suolo">
+                            <span class="cat-color" style="background: rgb(200, 180, 140)"></span>
+                            <span class="cat-name">Suolo</span>
+                        </label>
+                        <span class="cat-count" id="count-suolo">—</span>
+                    </div>
+                    <div class="category-item" data-category="vegetazione_bassa">
+                        <label class="category-toggle">
+                            <input type="checkbox" checked data-cat="vegetazione_bassa">
+                            <span class="cat-color" style="background: rgb(144, 238, 144)"></span>
+                            <span class="cat-name">Vegetazione Bassa</span>
+                        </label>
+                        <span class="cat-count" id="count-vegetazione_bassa">—</span>
+                    </div>
+                    <div class="category-item" data-category="vegetazione_media">
+                        <label class="category-toggle">
+                            <input type="checkbox" checked data-cat="vegetazione_media">
+                            <span class="cat-color" style="background: rgb(34, 197, 94)"></span>
+                            <span class="cat-name">Vegetazione Media</span>
+                        </label>
+                        <span class="cat-count" id="count-vegetazione_media">—</span>
+                    </div>
+                    <div class="category-item" data-category="vegetazione_alta">
+                        <label class="category-toggle">
+                            <input type="checkbox" checked data-cat="vegetazione_alta">
+                            <span class="cat-color" style="background: rgb(0, 128, 0)"></span>
+                            <span class="cat-name">Vegetazione Alta</span>
+                        </label>
+                        <span class="cat-count" id="count-vegetazione_alta">—</span>
+                    </div>
+                    <div class="category-item" data-category="edificio">
+                        <label class="category-toggle">
+                            <input type="checkbox" checked data-cat="edificio">
+                            <span class="cat-color" style="background: rgb(255, 140, 0)"></span>
+                            <span class="cat-name">Edificio</span>
+                        </label>
+                        <span class="cat-count" id="count-edificio">—</span>
+                    </div>
+                    <div class="category-item" data-category="strada">
+                        <label class="category-toggle">
+                            <input type="checkbox" checked data-cat="strada">
+                            <span class="cat-color" style="background: rgb(80, 80, 80)"></span>
+                            <span class="cat-name">Strada</span>
+                        </label>
+                        <span class="cat-count" id="count-strada">—</span>
+                    </div>
+                    <div class="category-item" data-category="acqua">
+                        <label class="category-toggle">
+                            <input type="checkbox" checked data-cat="acqua">
+                            <span class="cat-color" style="background: rgb(59, 130, 246)"></span>
+                            <span class="cat-name">Acqua</span>
+                        </label>
+                        <span class="cat-count" id="count-acqua">—</span>
+                    </div>
+
+                    <div class="category-item" data-category="rumore_basso">
+                        <label class="category-toggle">
+                            <input type="checkbox" checked data-cat="rumore_basso">
+                            <span class="cat-color" style="background: rgb(255, 80, 80)"></span>
+                            <span class="cat-name">Rumore Basso</span>
+                        </label>
+                        <span class="cat-count" id="count-rumore_basso">—</span>
+                    </div>
+                    <div class="category-item" data-category="rumore_alto">
+                        <label class="category-toggle">
+                            <input type="checkbox" checked data-cat="rumore_alto">
+                            <span class="cat-color" style="background: rgb(255, 50, 50)"></span>
+                            <span class="cat-name">Rumore Alto</span>
+                        </label>
+                        <span class="cat-count" id="count-rumore_alto">—</span>
+                    </div>
+                    <div class="category-item" data-category="mal_classificato">
+                        <label class="category-toggle">
+                            <input type="checkbox" checked data-cat="mal_classificato">
+                            <span class="cat-color" style="background: rgb(120, 120, 120)"></span>
+                            <span class="cat-name">Mal Classificato</span>
+                        </label>
+                        <span class="cat-count" id="count-mal_classificato">—</span>
+                    </div>
+                    <div class="category-item" data-category="non_assegnato">
+                        <label class="category-toggle">
+                            <input type="checkbox" checked data-cat="non_assegnato">
+                            <span class="cat-color" style="background: rgb(160, 160, 160)"></span>
+                            <span class="cat-name">Non Assegnato</span>
+                        </label>
+                        <span class="cat-count" id="count-non_assegnato">—</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Point Info Panel -->
+            <section class="panel" id="point-info-panel">
+                <h3 class="panel-title">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="12" cy="12" r="10" />
+                        <path d="M12 16v-4" />
+                        <path d="M12 8h.01" />
+                    </svg>
+                    Informazioni Punto
+                </h3>
+                <div id="point-info" class="point-info">
+                    <p class="placeholder-text">Clicca su un punto nella vista 3D per vederne i dettagli</p>
+                </div>
+            </section>
+
+            <!-- Controls info -->
+            <section class="panel controls-panel">
+                <h3 class="panel-title">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="12" cy="12" r="10" />
+                        <path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3" />
+                        <path d="M12 17h.01" />
+                    </svg>
+                    Controlli
+                </h3>
+                <div class="controls-info">
+                    <div class="control-row"><kbd>Click sx + Trascina</kbd><span>Ruota</span></div>
+                    <div class="control-row"><kbd>Rotella</kbd><span>Zoom</span></div>
+                    <div class="control-row"><kbd>Click dx + Trascina</kbd><span>Sposta</span></div>
+                    <div class="control-row"><kbd>Click su punto</kbd><span>Info</span></div>
+                </div>
+                <div class="point-size-control">
+                    <label for="point-size-slider">Dimensione Punti</label>
+                    <input type="range" id="point-size-slider" min="1" max="8" value="1" step="0.5">
+                </div>
+            </section>
+        </aside>
+
+        <!-- 3D Viewer -->
+        <main class="viewer-container" id="viewer-container">
+            <canvas id="viewer-canvas"></canvas>
+            <!-- Empty state -->
+            <div id="empty-state" class="empty-state">
+                <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
+                    opacity="0.3">
+                    <circle cx="12" cy="12" r="3" />
+                    <path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4" />
+                </svg>
+                <p>Seleziona un file LiDAR dalla barra laterale</p>
+            </div>
+        </main>
+    </div>
+
+    <!-- Leaflet for mini-map -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <!-- Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="/static/app.js"></script>
+</body>
+
+</html>

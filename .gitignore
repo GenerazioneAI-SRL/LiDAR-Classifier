@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.so
+.venv/
+env/
+venv/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# macOS
+.DS_Store
+
+# Data files (large)
+file_lidar/*.laz
+file_lidar/*.las
+cloth_nodes.txt
+
+# Debug/eval scripts
+debug_*.py
+profile_*.py
+eval_*.py
+evaluate_*.py
+test_*.py
+analyze_*.py
