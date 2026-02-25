@@ -16,8 +16,7 @@ venv/
 .DS_Store
 
 # Data files (large)
-file_lidar/*.laz
-file_lidar/*.las
+file_lidar/**
 cloth_nodes.txt
 
 # Debug/eval scripts

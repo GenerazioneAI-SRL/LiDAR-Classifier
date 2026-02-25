@@ -16,17 +16,14 @@
     let miniMap = null;
     let miniMapMarker = null;
     let categoryVisibility = {
-        mai_classificato: true,
-        non_assegnato: true,
         suolo: true,
+        strada: true,
         vegetazione_bassa: true,
         vegetazione_media: true,
         vegetazione_alta: true,
         edificio: true,
-        rumore_basso: true,
         acqua: true,
-        strada: true,
-        rumore_alto: true,
+        ponte: true,
     };
     let currentFile = null;
 
@@ -270,17 +267,14 @@
         const origin = pointData.origin;
 
         const CATEGORY_DISPLAY = {
-            mai_classificato: { name: 'Mai Classificato', color: 'rgb(120, 120, 120)', bg: 'rgba(120, 120, 120, 0.12)' },
-            non_assegnato: { name: 'Non Assegnato', color: 'rgb(160, 160, 160)', bg: 'rgba(160, 160, 160, 0.12)' },
-            suolo: { name: 'Suolo', color: 'rgb(200, 180, 140)', bg: 'rgba(200, 180, 140, 0.12)' },
-            vegetazione_bassa: { name: 'Vegetazione Bassa', color: 'rgb(144, 238, 144)', bg: 'rgba(144, 238, 144, 0.12)' },
-            vegetazione_media: { name: 'Vegetazione Media', color: 'rgb(34, 197, 94)', bg: 'rgba(34, 197, 94, 0.12)' },
-            vegetazione_alta: { name: 'Vegetazione Alta', color: 'rgb(0, 128, 0)', bg: 'rgba(0, 128, 0, 0.12)' },
-            edificio: { name: 'Edificio', color: 'rgb(255, 140, 0)', bg: 'rgba(255, 140, 0, 0.12)' },
-            rumore_basso: { name: 'Rumore Basso', color: 'rgb(255, 80, 80)', bg: 'rgba(255, 80, 80, 0.12)' },
-            acqua: { name: 'Acqua', color: 'rgb(59, 130, 246)', bg: 'rgba(59, 130, 246, 0.12)' },
-            strada: { name: 'Strada', color: 'rgb(80, 80, 80)', bg: 'rgba(80, 80, 80, 0.15)' },
-            rumore_alto: { name: 'Rumore Alto', color: 'rgb(255, 50, 50)', bg: 'rgba(255, 50, 50, 0.12)' },
+            suolo:             { name: 'Suolo',              color: 'rgb(210, 180, 140)', bg: 'rgba(210, 180, 140, 0.12)' },
+            strada:            { name: 'Strada',             color: 'rgb(160, 160, 160)', bg: 'rgba(160, 160, 160, 0.12)' },
+            vegetazione_bassa: { name: 'Vegetazione Bassa',  color: 'rgb(144, 238, 144)', bg: 'rgba(144, 238, 144, 0.12)' },
+            vegetazione_media: { name: 'Vegetazione Media',  color: 'rgb(34,  180,  34)',  bg: 'rgba(34,  180,  34,  0.12)' },
+            vegetazione_alta:  { name: 'Vegetazione Alta',   color: 'rgb(0,   120,   0)',  bg: 'rgba(0,   120,   0,  0.12)' },
+            edificio:          { name: 'Edificio',           color: 'rgb(255, 140,   0)', bg: 'rgba(255, 140,   0, 0.12)' },
+            acqua:             { name: 'Acqua',              color: 'rgb(59,  130, 246)', bg: 'rgba(59,  130, 246, 0.12)' },
+            ponte:             { name: 'Ponte',              color: 'rgb(160,  32, 240)', bg: 'rgba(160,  32, 240, 0.12)' },
         };
 
         const catInfo = CATEGORY_DISPLAY[cat] || CATEGORY_DISPLAY.non_assegnato;
@@ -406,7 +400,8 @@
         try {
             // Step 1: Initialize — process the file, get metadata
             showLoading(`Elaborazione ${filename}...`);
-            const initRes = await fetch(`/api/pointcloud/${encodeURIComponent(filename)}/init?t=${Date.now()}`);
+            const encodedPath = filename.split('/').map(encodeURIComponent).join('/');
+            const initRes = await fetch(`/api/pointcloud/${encodedPath}/init?t=${Date.now()}`);
             if (!initRes.ok) throw new Error('Errore elaborazione file');
             const meta = await initRes.json();
             if (meta.error) throw new Error(meta.error);
@@ -459,7 +454,8 @@
             for (let c = 0; c < numChunks; c++) {
                 showLoading(`Caricamento chunk ${c + 1}/${numChunks}...`);
 
-                const chunkRes = await fetch(`/api/pointcloud/${encodeURIComponent(filename)}/chunk/${c}`);
+                const encodedPath2 = filename.split('/').map(encodeURIComponent).join('/');
+                const chunkRes = await fetch(`/api/pointcloud/${encodedPath2}/chunk/${c}`);
                 if (!chunkRes.ok) throw new Error(`Errore chunk ${c}`);
                 const chunk = await chunkRes.json();
                 if (chunk.error) throw new Error(chunk.error);
@@ -553,21 +549,55 @@
                     return;
                 }
 
-                fileListEl.innerHTML = data.files
-                    .map(
-                        (f) => `
-                    <div class="file-item" data-filename="${f.name}" onclick="window.__loadFile('${f.name}')">
-                        <span class="file-name" title="${f.name}">${f.name}</span>
-                        <span class="file-size">${f.size_mb} MB</span>
-                    </div>
-                `
-                    )
-                    .join('');
+                // Raggruppa per cartella
+                const groups = {};
+                data.files.forEach((f) => {
+                    const key = f.folder || '';
+                    if (!groups[key]) groups[key] = [];
+                    groups[key].push(f);
+                });
+
+                let html = '';
+                // Prima i file root (cartella '')
+                if (groups['']) {
+                    html += groups[''].map((f) => `
+                        <div class="file-item" data-filename="${f.path}" onclick="window.__loadFile('${f.path}')">
+                            <span class="file-name" title="${f.name}">${f.name}</span>
+                            <span class="file-size">${f.size_mb} MB</span>
+                        </div>`).join('');
+                }
+                // Poi le sottocartelle
+                Object.keys(groups).filter(k => k !== '').sort().forEach((folder) => {
+                    const folderId = 'folder-' + folder.replace(/[^a-z0-9]/gi, '_');
+                    html += `
+                        <div class="folder-header" onclick="toggleFolder('${folderId}')">
+                            <svg class="folder-arrow" id="${folderId}-arrow" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/></svg>
+                            <span>${folder}</span>
+                        </div>
+                        <div class="folder-files" id="${folderId}">
+                            ${groups[folder].map((f) => `
+                            <div class="file-item" data-filename="${f.path}" onclick="window.__loadFile('${f.path}')">
+                                <span class="file-name" title="${f.name}">${f.name}</span>
+                                <span class="file-size">${f.size_mb} MB</span>
+                            </div>`).join('')}
+                        </div>`;
+                });
+
+                fileListEl.innerHTML = html;
             })
             .catch((err) => {
                 console.error('Error loading file list:', err);
             });
     }
+
+    window.toggleFolder = function(folderId) {
+        const el = document.getElementById(folderId);
+        const arrow = document.getElementById(folderId + '-arrow');
+        const open = !el.classList.contains('collapsed');
+        el.classList.toggle('collapsed', open);
+        if (arrow) arrow.style.transform = open ? 'rotate(-90deg)' : '';
+    };
 
     // Expose for inline onclick
     window.__loadFile = loadFile;

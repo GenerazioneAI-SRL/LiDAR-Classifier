@@ -255,6 +255,44 @@ body {
     padding: 8px;
 }
 
+/* ==================== Folder tree ==================== */
+.folder-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    cursor: pointer;
+    border-radius: var(--radius-sm);
+    transition: background var(--transition);
+    user-select: none;
+    margin-top: 4px;
+}
+.folder-header:hover {
+    background: rgba(255,255,255,0.05);
+    color: var(--text-primary);
+}
+.folder-header .folder-arrow {
+    transition: transform 0.2s ease;
+    flex-shrink: 0;
+}
+.folder-files {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-left: 10px;
+    overflow: hidden;
+    max-height: 2000px;
+    transition: max-height 0.2s ease;
+}
+.folder-files.collapsed {
+    max-height: 0;
+}
+
 /* ==================== Upload Zone ==================== */
 .upload-zone {
     border: 2px dashed var(--border-color);

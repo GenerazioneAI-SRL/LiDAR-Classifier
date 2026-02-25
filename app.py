@@ -31,6 +31,18 @@ def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
 
+import glob
+
+
+def find_ortho(folder):
+    """Restituisce il percorso del primo TIF trovato nella cartella, o None."""
+    tifs = glob.glob(os.path.join(folder, '*.tif')) + \
+           glob.glob(os.path.join(folder, '*.TIF')) + \
+           glob.glob(os.path.join(folder, '*.tiff')) + \
+           glob.glob(os.path.join(folder, '*.TIFF'))
+    return tifs[0] if tifs else None
+
+
 @app.route('/')
 def index():
     return render_template('index.html')
@@ -38,17 +50,42 @@ def index():
 
 @app.route('/api/files')
 def list_files():
-    """List available LAZ/LAS files."""
+    """Lista file LAZ/LAS che hanno un ortofoto TIF nella stessa cartella."""
     files = []
     if os.path.exists(UPLOAD_FOLDER):
-        for f in os.listdir(UPLOAD_FOLDER):
-            if allowed_file(f):
-                filepath = os.path.join(UPLOAD_FOLDER, f)
-                size_mb = os.path.getsize(filepath) / (1024 * 1024)
-                files.append({
-                    'name': f,
-                    'size_mb': float(f"{size_mb:.2f}")
-                })
+        # File nella cartella radice (solo se c'è TIF)
+        root_ortho = find_ortho(UPLOAD_FOLDER)
+        if root_ortho:
+            for f in sorted(os.listdir(UPLOAD_FOLDER)):
+                if allowed_file(f):
+                    filepath = os.path.join(UPLOAD_FOLDER, f)
+                    size_mb = os.path.getsize(filepath) / (1024 * 1024)
+                    files.append({
+                        'name': f,
+                        'path': f,
+                        'folder': '',
+                        'size_mb': float(f"{size_mb:.2f}"),
+                        'ortho': os.path.basename(root_ortho),
+                    })
+        # Sottocartelle (1 livello) — solo se c'è TIF nella sottocartella
+        for sub in sorted(os.listdir(UPLOAD_FOLDER)):
+            subdir = os.path.join(UPLOAD_FOLDER, sub)
+            if os.path.isdir(subdir):
+                sub_ortho = find_ortho(subdir)
+                if not sub_ortho:
+                    continue  # Nessun ortofoto → cartella ignorata
+                for f in sorted(os.listdir(subdir)):
+                    if allowed_file(f):
+                        filepath = os.path.join(subdir, f)
+                        size_mb = os.path.getsize(filepath) / (1024 * 1024)
+                        rel_path = f"{sub}/{f}"
+                        files.append({
+                            'name': f,
+                            'path': rel_path,
+                            'folder': sub,
+                            'size_mb': float(f"{size_mb:.2f}"),
+                            'ortho': os.path.basename(sub_ortho),
+                        })
     return jsonify({'files': files})
 
 
@@ -71,7 +108,7 @@ def upload_file():
     return jsonify({'error': 'Invalid file type. Only .laz and .las files are allowed'}), 400
 
 
-@app.route('/api/pointcloud/<filename>/init')
+@app.route('/api/pointcloud/<path:filename>/init')
 def init_pointcloud(filename):
     """Process point cloud and return metadata + chunk info."""
     if not allowed_file(filename):
@@ -83,9 +120,17 @@ def init_pointcloud(filename):
 
     try:
         max_points = request.args.get('max_points', 15000000, type=int)
-        
+
+        # Cerca ortofoto nella stessa cartella del LAZ (obbligatoria)
+        laz_dir = os.path.dirname(filepath)
+        ortho_path = find_ortho(laz_dir)
+        if not ortho_path:
+            return jsonify({'error': 'Nessuna ortofoto trovata per questo file'}), 400
+        print(f"  Ortofoto: {os.path.basename(ortho_path)}")
+
         print(f"Processing {filename} with max_points={max_points}...")
-        result = process_point_cloud(filepath, max_points=max_points)
+        result = process_point_cloud(filepath, max_points=max_points,
+                                     ortho_path=ortho_path)
         
         # Cache the result for chunk serving
         _cache[filename] = result
@@ -109,7 +154,7 @@ def init_pointcloud(filename):
         return jsonify({'error': str(e)}), 500
 
 
-@app.route('/api/pointcloud/<filename>/chunk/<int:chunk_id>')
+@app.route('/api/pointcloud/<path:filename>/chunk/<int:chunk_id>')
 def get_chunk(filename, chunk_id):
     """Get a chunk of point cloud data."""
     if filename not in _cache:
